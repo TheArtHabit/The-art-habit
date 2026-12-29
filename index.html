@@ -226,43 +226,149 @@ input.addEventListener('change',event=>{
   };
   image.src=url;
 });
+
 function draw(mode){
   const max=1000;
   const scale=Math.min(1,max/image.width,max/image.height);
-  canvas.width=image.width*scale;
-  canvas.height=image.height*scale;
+  canvas.width=Math.round(image.width*scale);
+  canvas.height=Math.round(image.height*scale);
   ctx.drawImage(image,0,0,canvas.width,canvas.height);
+
   if(mode==='gray'||mode==='outline'){
-    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+    const w=canvas.width,h=canvas.height;
+    const pixels=ctx.getImageData(0,0,w,h);
     const d=pixels.data;
-    for(let i=0;i<d.length;i+=4){
-      const v=.299*d[i]+.587*d[i+1]+.114*d[i+2];
-      d[i]=d[i+1]=d[i+2]=v;
+    const gray=new Float32Array(w*h);
+
+    for(let i=0;i<w*h;i++){
+      const p=i*4;
+      gray[i]=.299*d[p]+.587*d[p+1]+.114*d[p+2];
     }
-    ctx.putImageData(pixels,0,0);
-  }
-  if(mode==='outline'){
-    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
-    const d=pixels.data,w=canvas.width,h=canvas.height;
-    const copy=new Uint8ClampedArray(d);
-    for(let y=1;y<h-1;y++){
-      for(let x=1;x<w-1;x++){
-        const i=(y*w+x)*4;
-        const right=(y*w+x+1)*4;
-        const down=((y+1)*w+x)*4;
-        const edge=Math.abs(copy[i]-copy[right])+Math.abs(copy[i]-copy[down]);
-        const v=edge>35?25:255;
-        d[i]=d[i+1]=d[i+2]=v;
+
+    if(mode==='gray'){
+      for(let i=0;i<w*h;i++){
+        const p=i*4;
+        d[p]=d[p+1]=d[p+2]=gray[i];
+      }
+    }
+
+    if(mode==='outline'){
+      const smooth=new Float32Array(w*h);
+      const at=(x,y)=>gray[y*w+x];
+
+      for(let y=1;y<h-1;y++){
+        for(let x=1;x<w-1;x++){
+          smooth[y*w+x]=(
+            at(x-1,y-1)+2*at(x,y-1)+at(x+1,y-1)+
+            2*at(x-1,y)+4*at(x,y)+2*at(x+1,y)+
+            at(x-1,y+1)+2*at(x,y+1)+at(x+1,y+1)
+          )/16;
+        }
+      }
+
+      for(let y=1;y<h-1;y++){
+        for(let x=1;x<w-1;x++){
+          const i=y*w+x;
+          const gx=
+            -smooth[i-w-1]+smooth[i-w+1]
+            -2*smooth[i-1]+2*smooth[i+1]
+            -smooth[i+w-1]+smooth[i+w+1];
+          const gy=
+            -smooth[i-w-1]-2*smooth[i-w]-smooth[i-w+1]
+            +smooth[i+w-1]+2*smooth[i+w]+smooth[i+w+1];
+
+          const strength=Math.sqrt(gx*gx+gy*gy);
+          const value=strength>90?25:255;
+          const p=i*4;
+          d[p]=d[p+1]=d[p+2]=value;
+        }
+      }
+
+      for(let x=0;x<w;x++){
+        let a=x*4,b=((h-1)*w+x)*4;
+        d[a]=d[a+1]=d[a+2]=255;
+        d[b]=d[b+1]=d[b+2]=255;
       }
     }
     ctx.putImageData(pixels,0,0);
   }
+
+  preview.src=canvas.toDataURL('image/png');
+  document.querySelectorAll('.tool').forEach(b=>b.classList.remove('active'));
+  document.getElementById(mode).classList.add('active');
+
+function draw(mode){
+  const max=1000;
+  const scale=Math.min(1,max/image.width,max/image.height);
+  canvas.width=Math.round(image.width*scale);
+  canvas.height=Math.round(image.height*scale);
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
+
+  if(mode==='gray'||mode==='outline'){
+    const w=canvas.width,h=canvas.height;
+    const pixels=ctx.getImageData(0,0,w,h);
+    const d=pixels.data;
+    const gray=new Float32Array(w*h);
+
+    for(let i=0;i<w*h;i++){
+      const p=i*4;
+      gray[i]=.299*d[p]+.587*d[p+1]+.114*d[p+2];
+    }
+
+    if(mode==='gray'){
+      for(let i=0;i<w*h;i++){
+        const p=i*4;
+        d[p]=d[p+1]=d[p+2]=gray[i];
+      }
+    }
+
+    if(mode==='outline'){
+      const smooth=new Float32Array(w*h);
+      const at=(x,y)=>gray[y*w+x];
+
+      for(let y=1;y<h-1;y++){
+        for(let x=1;x<w-1;x++){
+          smooth[y*w+x]=(
+            at(x-1,y-1)+2*at(x,y-1)+at(x+1,y-1)+
+            2*at(x-1,y)+4*at(x,y)+2*at(x+1,y)+
+            at(x-1,y+1)+2*at(x,y+1)+at(x+1,y+1)
+          )/16;
+        }
+      }
+
+      for(let y=1;y<h-1;y++){
+        for(let x=1;x<w-1;x++){
+          const i=y*w+x;
+          const gx=
+            -smooth[i-w-1]+smooth[i-w+1]
+            -2*smooth[i-1]+2*smooth[i+1]
+            -smooth[i+w-1]+smooth[i+w+1];
+          const gy=
+            -smooth[i-w-1]-2*smooth[i-w]-smooth[i-w+1]
+            +smooth[i+w-1]+2*smooth[i+w]+smooth[i+w+1];
+
+          const strength=Math.sqrt(gx*gx+gy*gy);
+          const value=strength>90?25:255;
+          const p=i*4;
+          d[p]=d[p+1]=d[p+2]=value;
+        }
+      }
+
+      for(let x=0;x<w;x++){
+        let a=x*4,b=((h-1)*w+x)*4;
+        d[a]=d[a+1]=d[a+2]=255;
+        d[b]=d[b+1]=d[b+2]=255;
+      }
+    }
+    ctx.putImageData(pixels,0,0);
+  }
+
   preview.src=canvas.toDataURL('image/png');
   document.querySelectorAll('.tool').forEach(b=>b.classList.remove('active'));
   document.getElementById(mode).classList.add('active');
 }
-document.getElementById('original').onclick=()=>draw('original');
-document.getElementById('outline').onclick=()=>draw('outline');
+
+  document.getElementById('outline').onclick=()=>draw('outline');
 document.getElementById('gray').onclick=()=>draw('gray');
 
 function makePalette(){
